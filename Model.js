@@ -1,7 +1,11 @@
 // Accounts are supplied by the user's widget settings, never public defaults.
 function text(value) { return typeof value === "string" ? value : "" }
+// Folds Wayland line breaks to spaces and strips control characters in one linear pass.
+function singleLine(value) {
+  return text(value).replace(/[\r\n\t\v\f\u0085\u2028\u2029]+/g, " ").replace(/[\x00-\x1f\x7f-\x9f]+/g, "").replace(/ {2,}/g, " ").trim()
+}
 function titleState(title) {
-  var raw = text(title).trim()
+  var raw = singleLine(title)
   var count = raw.match(/^\(([0-9]+)\)\s*/)
   // Whole words only: a chat named "Designing" or "Blog index" is no sign-in page.
   var known = /Microsoft Teams/i.test(raw) && !/\b(?:sign[ -]?in|log[ -]?in)\b/i.test(raw)
@@ -51,14 +55,20 @@ function displayedAccounts(accounts, showClosed, unreadFirst) {
   if (unreadFirst) result=stableSort(result, function(a,b) { return (b.unread || 0)-(a.unread || 0) })
   return result
 }
+function validAppId(id) {
+  return typeof id === "string" && id.trim() !== "" && id.length <= 512 && !/[\x00-\x1f\x7f]/.test(id)
+}
 function candidates(windows) {
   var seen={}
-  return windows.filter(function(w) {
-    var id=text(w.appId), key=id.toLowerCase()
-    if (!id || (!/teams/i.test(id) && !/Microsoft Teams/i.test(text(w.title))) || seen[key]) return false
+  return (windows || []).filter(function(w) {
+    var id=text(w && w.appId), key=id.toLowerCase()
+    if (!validAppId(id) || (!/teams/i.test(id) && !/Microsoft Teams/i.test(text(w.title))) || seen[key]) return false
     seen[key]=true
     return true
   }).map(function(w) { return {value:w.appId,label:w.appId} })
+}
+function accountSignature(definition) {
+  return definition ? JSON.stringify([definition.id, definition.name, text(definition.appId).toLowerCase(), definition.enabled === true, definition.browser, definition.profile, definition.url, definition.command]) : ""
 }
 // Lower-case application IDs of the enabled accounts: the only windows whose
 // titles the widget reads.
@@ -94,4 +104,4 @@ function launchCommand(args) {
   for (var i = 0; i < args.length; i++) if (typeof args[i] !== "string" || args[i].indexOf("\0") !== -1) return null
   return ["sh", "-c", LAUNCH_SCRIPT, "foamy-teams"].concat(args)
 }
-if (typeof module !== "undefined") module.exports={titleState:titleState,accountsForWindows:accountsForWindows,summary:summary,primaryAccount:primaryAccount,displayedAccounts:displayedAccounts,candidates:candidates,trackedAppIds:trackedAppIds,tracked:tracked,signature:signature,initial:initial,launchArguments:launchArguments,launchCommand:launchCommand}
+if (typeof module !== "undefined") module.exports={titleState:titleState,accountsForWindows:accountsForWindows,summary:summary,primaryAccount:primaryAccount,displayedAccounts:displayedAccounts,candidates:candidates,accountSignature:accountSignature,trackedAppIds:trackedAppIds,tracked:tracked,signature:signature,initial:initial,launchArguments:launchArguments,launchCommand:launchCommand}

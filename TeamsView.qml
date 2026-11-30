@@ -264,6 +264,7 @@ PanelKeyCatcher {
                   text: row.modelData.name
                   elide: Text.ElideRight
                   wrapMode: Text.NoWrap
+                  maximumLineCount: 1
                   font.pixelSize: FoamyStyle.font.subtitle
                   // A closed account reads as available, not current.
                   color: row.modelData.running ? FoamyPalette.text : FoamyPalette.secondaryText
@@ -281,6 +282,7 @@ PanelKeyCatcher {
                     anchors.centerIn: parent
                     text: row.modelData.unread > 99 ? FoamyI18n.number(99, 0) + "+" : FoamyI18n.number(row.modelData.unread || 0, 0)
                     wrapMode: Text.NoWrap
+                    maximumLineCount: 1
                     // Measured on the badge over the row's cursor surface.
                     color: FoamyPalette.onSurface(Commons.Color.urgent, Qt.tint(row.cursorSurface, badge.color))
                     font.pixelSize: FoamyStyle.font.caption
@@ -296,6 +298,7 @@ PanelKeyCatcher {
                 font.pixelSize: FoamyStyle.font.caption
                 elide: Text.ElideRight
                 wrapMode: Text.NoWrap
+                maximumLineCount: 1
               }
             }
             // The whole row is the button; its verb shows under the cursor (and
@@ -304,6 +307,7 @@ PanelKeyCatcher {
               Layout.alignment: Qt.AlignVCenter
               text: row.actionText
               wrapMode: Text.NoWrap
+              maximumLineCount: 1
               color: FoamyPalette.secondaryText
               font.pixelSize: FoamyStyle.font.bodySmall
               opacity: row.active || row.launching ? 1 : 0

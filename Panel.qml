@@ -20,6 +20,7 @@ Panel {
   // Saved values (including ones the shell has not reflected yet).
   readonly property var preferences: prefs.effectiveSettings
   readonly property var definitions: preference("accounts")
+  readonly property string definitionsKey: JSON.stringify(definitions)
   readonly property string configurationError: Preferences.configurationError(preferences)
   // The stored account list fails the schema, so it reads as empty; it is
   // kept (FoamyPrefs never replaces it unforced) and editing stays blocked
@@ -121,22 +122,27 @@ Panel {
   function openAccount(account) {
     if (!account)
       return
-    TeamsService.launchError = ""
     if (account.running && account.toplevel) {
+      TeamsService.launchError = ""
       close()
       account.toplevel.activate()
       return
     }
-    if (TeamsService.launchingId !== "")
+    if (TeamsService.launchingId !== "" || TeamsService.launcher.running)
       return
+    TeamsService.launchError = ""
     var command = Model.launchCommand(Model.launchArguments(account.definition))
     if (!command) {
       TeamsService.launchError = "Could not launch the account. Check its browser or launch arguments."
       open()
       return
     }
-    TeamsService.launch(account.id, account.definition.appId, command, root)
+    TeamsService.launch(account.id, account.definition.appId, command, root, Model.accountSignature(account.definition))
   }
+  onDefinitionsKeyChanged: if (TeamsService.launchingId !== "")
+    TeamsService.reconcileLaunch(root.accounts)
+  onAccountsChanged: if (TeamsService.launchingId !== "" && (TeamsService.launchOwner === root || (!TeamsService.launchOwner && member.isLeader)))
+    TeamsService.reconcileLaunch(root.accounts)
   Connections {
     target: TeamsService
     function onLaunchFailed(owner) {

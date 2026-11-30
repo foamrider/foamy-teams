@@ -40,23 +40,40 @@ test('accountError accepts a valid list and rejects each invalid account with it
     ['a blank name', one({ name: '   ' }), NAME],
     ['a name of 121 characters', one({ name: 'n'.repeat(121) }), NAME],
     ['a name of 120 characters', one({ name: 'n'.repeat(120) }), ''],
+    ['a name with a newline', one({ name: 'Work\nHome' }), NAME],
+    ['a name with CR', one({ name: 'Work\rHome' }), NAME],
+    ['a name with NUL', one({ name: 'Work\0Home' }), NAME],
+    ['a name with DEL', one({ name: 'Work\x7fHome' }), NAME],
     ['a blank application ID', one({ appId: ' ' }), APP],
     ['an application ID of 513 characters', one({ appId: 'a'.repeat(513) }), APP],
     ['an application ID of 512 characters', one({ appId: 'a'.repeat(512) }), ''],
     ['an application ID with a newline', one({ appId: 'a\nb' }), APP],
+    ['an application ID with DEL', one({ appId: 'a\x7fb' }), APP],
     ['an application ID used twice in another case', [definitions[0], { ...definitions[1], appId: 'TEAMS-WORK' }], 'This application ID is already assigned to an account.'],
     ['a numeric profile', one({ profile: 3 }), PROFILE],
     ['a profile of 257 characters', one({ profile: 'p'.repeat(257) }), PROFILE],
     ['a profile of 256 characters', one({ profile: 'p'.repeat(256) }), ''],
     ['a profile with a newline', one({ profile: 'a\nb' }), PROFILE],
+    ['a profile with DEL', one({ profile: 'a\x7fb' }), PROFILE],
     ['no profile', one({ profile: '' }), ''],
     ['an empty browser', one({ browser: '' }), BROWSER],
+    ['a browser of 257 characters', one({ browser: 'b'.repeat(257) }), BROWSER],
+    ['a browser of 256 characters', one({ browser: 'b'.repeat(256) }), ''],
     ['a browser with an argument', one({ browser: 'browser --arg' }), BROWSER],
     ['a browser with a tab', one({ browser: 'a\tb' }), BROWSER],
+    ['a browser with DEL', one({ browser: 'a\x7fb' }), BROWSER],
+    ['a browser with NBSP', one({ browser: 'a\u00a0b' }), BROWSER],
     ['a javascript: URL', one({ url: 'javascript:bad' }), URL],
     ['an http URL', one({ url: 'http://teams.microsoft.com' }), URL],
     ['an https URL without a host', one({ url: 'https://' }), URL],
+    ['an https URL with only a query', one({ url: 'https://?x=1' }), URL],
     ['an https URL with a space', one({ url: 'https://a b' }), URL],
+    ['an https URL of 2049 characters', one({ url: 'https://teams.microsoft.com/' + 'a'.repeat(2049 - 28) }), URL],
+    ['an https URL of 2048 characters', one({ url: 'https://teams.microsoft.com/' + 'a'.repeat(2048 - 28) }), ''],
+    ['an https URL with NUL', one({ url: 'https://teams.microsoft.com/\0' }), URL],
+    ['an https URL with ESC', one({ url: 'https://teams.microsoft.com/\x1b' }), URL],
+    ['an https URL with DEL', one({ url: 'https://teams.microsoft.com/\x7f' }), URL],
+    ['an https URL with CR', one({ url: 'https://teams.microsoft.com/\rx' }), URL],
     ['a file URL', one({ url: 'file:///etc/passwd' }), URL],
     ['an https URL with a path', one({ url: 'https://teams.microsoft.com/v2/' }), ''],
     ['a command as a string', one({ command: 'sh -c bad' }), COMMAND],
@@ -96,8 +113,11 @@ test('configurationError names an invalid stored list only; a missing or null li
 
 test('a Teams title gives the unread count and the context; other titles give an unknown count', () => {
   assert.deepEqual(M.titleState('(12) Chat | Team | Microsoft Teams'), { unread: 12, context: 'Chat | Team' })
+  assert.deepEqual(M.titleState('(3) Alice\r\nBob\tCarol | Microsoft Teams'), { unread: 3, context: 'Alice Bob Carol' })
+  assert.deepEqual(M.titleState('(1) Line 1\u2028Line 2\u2029Line 3\u0085Line 4 | Microsoft Teams'), { unread: 1, context: 'Line 1 Line 2 Line 3 Line 4' })
+  assert.deepEqual(M.titleState('(2) Chat\x00\x07\x1b\x7f\u009bName | Microsoft Teams'), { unread: 2, context: 'ChatName' })
   assert.equal(M.titleState('Chat | Microsoft Teams').unread, 0)
-  for (const title of ['', 'Loading…', 'Sign in | Microsoft Teams', '(99) unrelated', '(9007199254740992) Microsoft Teams'])
+  for (const title of ['', 'Loading…', 'Sign in | Microsoft Teams', 'Sign\nin | Microsoft Teams', '(99) unrelated', '(9007199254740992) Microsoft Teams'])
     assert.equal(M.titleState(title).unread, null, title)
   for (const [title, context] of [['Chat   |   Microsoft Teams', 'Chat'], ['(2)  A | B |Microsoft Teams  ', 'A | B'], ['Chat |', 'Chat |'], ['| Microsoft Teams', ''], ['Chat' + ' '.repeat(10) + '| Microsoft Teams', 'Chat']])
     assert.equal(M.titleState(title).context, context, title)
@@ -162,15 +182,36 @@ test('the popup lists closed accounts on request and puts unread accounts first 
   assert.deepEqual(ids(rows), ['a', 'b', 'c', 'd'], 'the input order is not changed')
 })
 
-test('the window picker lists Teams windows once per application ID and never shows a title', () => {
+test('the window picker lists Teams windows once per valid application ID and never shows a title', () => {
+  const maxAppId = 'teams-' + 'x'.repeat(506)
   const windows = [
     { appId: 'teams-work', title: '(2) Private chat | Microsoft Teams' },
     { appId: 'TEAMS-WORK', title: 'Other' },
     { appId: 'chromium', title: 'Chat | Microsoft Teams' },
+    { appId: maxAppId, title: 'Chat | Microsoft Teams' },
+    { appId: maxAppId + 'x', title: 'Chat | Microsoft Teams' },
+    { appId: '   ', title: 'Chat | Microsoft Teams' },
+    { appId: 'teams\nwork', title: 'Chat | Microsoft Teams' },
+    { appId: 'teams\0work', title: 'Chat | Microsoft Teams' },
+    { appId: 'teams\x7fwork', title: 'Chat | Microsoft Teams' },
     { appId: 'kitty', title: 'notes' },
     { appId: '', title: 'Microsoft Teams' },
   ]
-  assert.deepEqual(M.candidates(windows), [{ value: 'teams-work', label: 'teams-work' }, { value: 'chromium', label: 'chromium' }])
+  const picked = M.candidates(windows)
+  assert.deepEqual(picked, [
+    { value: 'teams-work', label: 'teams-work' },
+    { value: 'chromium', label: 'chromium' },
+    { value: maxAppId, label: maxAppId },
+  ])
+  for (const item of picked) assert.equal(P.accountError([{ ...definitions[0], appId: item.value }]), '', item.value)
+})
+
+test('accountSignature ignores property order and changes when any account field changes', () => {
+  const base = definitions[0]
+  const reordered = { url: base.url, command: [], profile: base.profile, browser: base.browser, enabled: true, appId: 'TEAMS-WORK', name: base.name, id: base.id }
+  assert.equal(M.accountSignature(reordered), M.accountSignature(base))
+  for (const change of [{ name: 'Work 2' }, { appId: 'teams-other' }, { enabled: false }, { browser: 'chromium' }, { profile: 'Other' }, { url: 'https://teams.live.com' }, { command: ['teams'] }])
+    assert.notEqual(M.accountSignature({ ...base, ...change }), M.accountSignature(base), JSON.stringify(change))
 })
 
 test('the launch argv follows the browser, the profile and the advanced command', () => {

@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
 import qs.Commons
-import qs.Commons as Commons
 import "kit"
 import "kit/FoamyPrefs.js" as Prefs
 import "Preferences.js" as Preferences
@@ -137,6 +136,7 @@ FoamySettingsPage {
     if (accountsLocked)
       return
     clearPasteErrors()
+    localError = ""
     root.save("accounts", definitions.filter(function (a) {
       return a.id !== id
     }))
@@ -205,12 +205,15 @@ FoamySettingsPage {
               text: accountRow.modelData.name
               elide: Text.ElideRight
               wrapMode: Text.NoWrap
+              maximumLineCount: 1
               font.pixelSize: FoamyStyle.font.subtitle
             }
             Label {
               text: root.tr(accountRow.modelData.enabled ? "Enabled" : "Disabled")
               color: FoamyPalette.secondaryText
               font.pixelSize: FoamyStyle.font.caption
+              wrapMode: Text.NoWrap
+              maximumLineCount: 1
             }
           }
           FoamyAction {
@@ -464,32 +467,30 @@ FoamySettingsPage {
     RowLayout {
       width: parent.width
       spacing: FoamyStyle.gap
-      FoamyAction {
+      FoamyButton {
         visible: !root.adding
         enabled: !root.accountsLocked
         focusable: true
-        destructive: true
-        label: root.tr("Remove")
+        kind: "destructive"
+        text: root.tr("Remove")
         iconName: "trash"
-        foreground: FoamyPalette.secondaryText
         onClicked: root.remove(root.draft.id)
       }
-      FoamyAction {
+      FoamyButton {
         focusable: true
-        label: root.tr("Cancel")
-        iconName: ""
-        foreground: FoamyPalette.secondaryText
+        kind: "secondary"
+        text: root.tr("Cancel")
         onClicked: root.leaveEditor()
       }
       Item {
         Layout.fillWidth: true
       }
-      FoamyAction {
+      FoamyButton {
         enabled: !root.accountsLocked
         focusable: true
-        label: root.tr("Save")
+        kind: "primary"
+        text: root.tr("Save")
         iconName: "check"
-        foreground: Commons.Color.accent
         onClicked: root.saveAccount()
       }
     }

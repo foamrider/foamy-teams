@@ -26,10 +26,18 @@ QtObject {
   property var candidates: []
   property string launchingId: ""
   property string launchError: ""
-  // The launching account's lower-case application ID, and the bar that
-  // asked: a failed launch opens that bar's popup to show the error.
+  // The launching account's lower-case application ID, its definition
+  // signature, and the bar that asked: a failed launch opens that bar's popup
+  // to show the error, and editing/disabling/removing the account cancels it.
   property string launchingAppId: ""
+  property string launchingSignature: ""
   property QtObject launchOwner: null
+  // Monotonic launch generation; activeLaunchGeneration is 0 once settled so
+  // late exits, runningChanged or timers cannot settle twice or hit a new launch.
+  property int launchGeneration: 0
+  property int activeLaunchGeneration: 0
+  property int launcherGeneration: 0
+  property int spawnedGeneration: 0
   signal launchFailed(QtObject owner)
 
   // Tracked toplevel objects, and the published snapshot's comparable form.
@@ -102,37 +110,70 @@ QtObject {
 
   // Starts `command` for account `id` unless a launch is already running on
   // any bar. It ends when a window with `appId` appears, the launcher fails
-  // (sh exits 127 when the client is missing) or after 15 s.
-  function launch(id, appId, command, owner) {
+  // to start or exits non-zero, the account changes, or after 15 s.
+  function launch(id, appId, command, owner, signature) {
     if (launchingId !== "" || launcher.running)
       return false
+    var gen = ++launchGeneration
+    activeLaunchGeneration = gen
+    launcherGeneration = gen
     launchingId = id
     launchingAppId = String(appId).toLowerCase()
-    launchOwner = owner
+    launchingSignature = signature === undefined ? "" : String(signature)
+    launchOwner = owner || null
+    launchTimeout.restart()
     launcher.command = command
     launcher.running = true
-    launchTimeout.restart()
+    if (!launcher.running && activeLaunchGeneration === gen && spawnedGeneration !== gen)
+      finishLaunch(gen, "Could not launch the account. Check its browser or launch arguments.")
     return true
   }
-  function endLaunch(error) {
+  function finishLaunch(gen, error, stopLauncher) {
+    if (gen === 0 || gen !== activeLaunchGeneration)
+      return
+    activeLaunchGeneration = 0
     var owner = launchOwner
     launchingId = ""
     launchingAppId = ""
+    launchingSignature = ""
     launchOwner = null
     launchTimeout.stop()
+    if (stopLauncher !== false && launcher.running)
+      launcher.running = false
     if (error) {
       launchError = error
       launchFailed(owner)
     }
   }
+  function endLaunch(error) {
+    finishLaunch(activeLaunchGeneration, error, true)
+  }
+  function reconcileLaunch(accounts) {
+    if (activeLaunchGeneration === 0)
+      return
+    var match = (accounts || []).find(function (a) {
+      return a && a.id === root.launchingId
+    })
+    if (!match || String(match.definition && match.definition.appId || "").toLowerCase() !== launchingAppId || (launchingSignature !== "" && Model.accountSignature(match.definition) !== launchingSignature))
+      finishLaunch(activeLaunchGeneration, "", true)
+    else if (match.running)
+      finishLaunch(activeLaunchGeneration, "", false)
+  }
 
-  onWindowsChanged: if (launchingAppId !== "" && windows.some(function (w) {
+  onWindowsChanged: if (activeLaunchGeneration !== 0 && launchingAppId !== "" && windows.some(function (w) {
     return w.appId.toLowerCase() === root.launchingAppId
   }))
-    endLaunch("")
+    finishLaunch(activeLaunchGeneration, "", false)
   onTrackedAppIdsChanged: rematch()
   onCandidatesWantedChanged: refreshCandidates()
   Component.onCompleted: rematch()
+  Component.onDestruction: {
+    settle.stop()
+    launchTimeout.stop()
+    if (launcher.running)
+      launcher.running = false
+    activeLaunchGeneration = 0
+  }
 
   property Timer settle: Timer {
     interval: root.settleMs
@@ -140,15 +181,27 @@ QtObject {
   }
 
   property Process launcher: Process {
-    onExited: function (code) {
-      if (code !== 0)
-        root.endLaunch("Could not launch the account. Check its browser or launch arguments.")
+    onExited: function (code, status) {
+      var gen = root.launcherGeneration
+      if (code === 0 && status === 0)
+        root.spawnedGeneration = gen
+      else
+        root.finishLaunch(gen, "Could not launch the account. Check its browser or launch arguments.")
+    }
+    // Quickshell emits no exited() when a process cannot start, only
+    // running -> false; after exited(0, 0) spawnedGeneration matches gen.
+    onRunningChanged: {
+      if (running)
+        return
+      var gen = root.launcherGeneration
+      if (root.spawnedGeneration !== gen)
+        root.finishLaunch(gen, "Could not launch the account. Check its browser or launch arguments.")
     }
   }
 
   property Timer launchTimeout: Timer {
     interval: 15000
-    onTriggered: root.endLaunch("No matching window appeared. Check the account application ID or sign in to Teams.")
+    onTriggered: root.finishLaunch(root.activeLaunchGeneration, "No matching window appeared. Check the account application ID or sign in to Teams.")
   }
 
   property Connections listWatcher: Connections {

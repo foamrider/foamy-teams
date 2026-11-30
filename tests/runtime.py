@@ -167,9 +167,15 @@ ShellRoot {
     for (var w of [fakeWindow, fakeHome]) { w.activations = 0; w.activated = false; w.title = "(1) Chat | Microsoft Teams" }
     published = 0
     publishedDuringChurn = -1
+    launchFailures = 0
     clientBase = clientLog().length
     cliBase = cliLog().length
     return true
+  }
+  property int launchFailures: 0
+  Connections {
+    target: Plugin.TeamsService
+    function onLaunchFailed() { shell.launchFailures++ }
   }
   // Play the host: show the panel the entry its last save wrote.
   function reflect(panel) { panel.settings = shell.calls[shell.calls.length - 1].settings }
@@ -555,6 +561,70 @@ ShellRoot {
              function() { return JSON.stringify([one.launchingId, two.launchingId, two.launchError, shell.clientRuns()]) })
     },
 
+    // --- launch lifecycle: failed start, hung launcher, edited/removed account
+    function() {
+      // Quickshell emits no exited() when argv0 cannot be spawned, only
+      // running -> false; it must settle at once with the launch error, not
+      // wait 15 s for launchTimeout.
+      if (!reset("launch lifecycle", { accounts: [shell.work, shell.home] })) return
+      Plugin.TeamsService.launchTimeout.interval = 8000
+      Plugin.TeamsService.launch("work", "teams-work", ["/nonexistent/foamy-teams-missing-sh"], two)
+      expect(function() { return two.launchingId === "" && !Plugin.TeamsService.launcher.running }, 2500, "a failed spawn ends without waiting for launchTimeout",
+             function() { return JSON.stringify([two.launchingId, Plugin.TeamsService.launcher.running, two.launchError]) })
+    },
+    function() {
+      if (!check(two.launchError === two.tr("Could not launch the account. Check its browser or launch arguments.") && two.opened && !one.opened && !Plugin.TeamsService.launchTimeout.running && shell.launchFailures === 1,
+                 "a failed spawn reports the launch error once and stops the timeout: " + JSON.stringify([two.launchError, two.opened, one.opened, Plugin.TeamsService.launchTimeout.running, shell.launchFailures]))) return
+      two.close()
+      // A hung launcher stops when launchTimeout settles, and its signal exit
+      // does not settle a second time or overwrite the timeout error.
+      shell.launchFailures = 0
+      Plugin.TeamsService.launchError = ""
+      Plugin.TeamsService.launchTimeout.interval = 200
+      Plugin.TeamsService.launch("work", "teams-work", ["sleep", "30"], two)
+      expect(function() { return two.launchingId === "" && !Plugin.TeamsService.launcher.running }, 3000, "endLaunch stops a still-running launcher process",
+             function() { return JSON.stringify([two.launchingId, Plugin.TeamsService.launcher.running, two.launchError, shell.launchFailures]) })
+    },
+    function() {
+      if (!check(two.launchError === two.tr("No matching window appeared. Check the account application ID or sign in to Teams.") && shell.launchFailures === 1,
+                 "stopping the hung launcher does not emit a second launch failure: " + JSON.stringify([two.launchError, shell.launchFailures]))) return
+      two.close()
+      // Editing, disabling or removing the launching account during the 15 s
+      // window wait cancels launchingId without reporting a failure, while
+      // changes to another account or option keep the launch running.
+      var work = shell.account(shell.work, { command: ["foamy-teams-fake-client", "work"] })
+      var home = shell.account(shell.home, { command: ["foamy-teams-fake-client", "home"] })
+      for (var p of [one, two]) p.settings = { accounts: [work, home] }
+      Plugin.TeamsService.windows = []
+      Plugin.TeamsService.launchTimeout.interval = 15000
+      shell.launchFailures = 0
+      two.openAccount(two.accounts[0])
+      expect(function() { return shell.clientRuns().length === 1 && two.launchingId === "work" }, 5000, "work starts launching")
+    },
+    function() {
+      two.savePreference("showCount", false)
+      two.savePreference("accounts", [two.definitions[0], shell.account(two.definitions[1], { name: "Home 2" })])
+      if (!check(two.launchingId === "work", "unrelated option or other-account edits keep the launch active: " + two.launchingId)) return
+      two.savePreference("accounts", [shell.account(two.definitions[0], { appId: "teams-work-edited" }), two.definitions[1]])
+      if (!check(two.launchingId === "" && two.launchError === "" && !Plugin.TeamsService.launchTimeout.running && shell.launchFailures === 0,
+                 "editing the launching account cancels launchingId cleanly: " + JSON.stringify([two.launchingId, two.launchError, Plugin.TeamsService.launchTimeout.running, shell.launchFailures]))) return
+      two.openAccount(two.accounts[0])
+      expect(function() { return shell.clientRuns().length === 2 && two.launchingId === "work" }, 5000, "edited work launches again")
+    },
+    function() {
+      two.savePreference("accounts", [shell.account(two.definitions[0], { enabled: false }), two.definitions[1]])
+      if (!check(two.launchingId === "" && two.launchError === "" && shell.launchFailures === 0,
+                 "disabling the launching account cancels launchingId cleanly: " + JSON.stringify([two.launchingId, two.launchError, shell.launchFailures]))) return
+      two.openAccount(two.accounts[0])
+      expect(function() { return shell.clientRuns().length === 3 && two.launchingId === "home" }, 5000, "remaining account launches immediately")
+    },
+    function() {
+      one.savePreference("accounts", [])
+      if (!check(two.launchingId === "" && two.launchError === "" && !Plugin.TeamsService.launchTimeout.running && shell.launchFailures === 0,
+                 "removing the launching account cancels launchingId cleanly across bars: " + JSON.stringify([two.launchingId, two.launchError, Plugin.TeamsService.launchTimeout.running, shell.launchFailures]))) return
+      next()
+    },
+
     // --- tracker: a title that keeps changing -----------------------------
     function() {
       if (!reset("tracker", { accounts: shell.accounts })) return
@@ -673,14 +743,20 @@ ShellRoot {
       one.settings = elsewhere
       page.saveAccount()
       if (!check(page.error === one.tr("Settings changed elsewhere. Reopen the account editor.") && shell.calls.length === 2, "a save over a list changed elsewhere is refused: " + JSON.stringify([page.error, shell.calls.length]))) return
-      page.leaveEditor()
-      // Move and remove.
+      shell.findButton(page, one.tr("Cancel")).clicked()
+      if (!check(!page.editing, "Cancel button leaves the editor")) return
+      // Move, save and remove through the editor's form buttons.
       page.move(0, 1)
       if (!check(shell.calls.length === 3 && JSON.stringify(shell.savedIds()) === JSON.stringify([added.id, "work"]), "Move down writes the other order: " + JSON.stringify(shell.savedIds()))) return
       shell.reflect(one)
       page.edit(one.definitions[1])
-      page.remove("work")
-      if (!check(shell.calls.length === 4 && JSON.stringify(shell.savedIds()) === JSON.stringify([added.id]) && !page.editing, "Remove writes the list without the account and closes the editor: " + JSON.stringify([shell.savedIds(), page.editing]))) return
+      page.change("name", "Work 4")
+      shell.findButton(page, one.tr("Save")).clicked()
+      if (!check(shell.calls.length === 4 && shell.calls[3].settings.accounts[1].name === "Work 4" && !page.editing, "Save button saves the edited account")) return
+      shell.reflect(one)
+      page.edit(one.definitions[1])
+      shell.findButton(page, one.tr("Remove")).clicked()
+      if (!check(shell.calls.length === 5 && JSON.stringify(shell.savedIds()) === JSON.stringify([added.id]) && !page.editing, "Remove button writes the list without the account and closes the editor: " + JSON.stringify([shell.savedIds(), page.editing]))) return
       next()
     },
 
@@ -839,6 +915,15 @@ ShellRoot {
       page.change("name", "")
       page.saveAccount()
       if (!check(page.error === Kit.FoamyI18n.t("Enter an account name.") && !page.retryable, "no Retry beside the refused Save's error: " + JSON.stringify([page.error, page.retryable]))) return
+      // Remove after a local Save error clears localError so a failed removal
+      // save shows its own error and Retry.
+      shell.failNextCli()
+      page.remove(page.draft.id)
+      expect(function() { return !one.saving }, 18000, "the failed removal after a local error ends")
+    },
+    function() {
+      var page = shell.page()
+      if (!check(page.error === Kit.FoamyI18n.t("Couldn't save the setting.") && page.retryable === true, "Remove after a refused Save clears localError and shows the failed save with Retry: " + JSON.stringify([page.error, page.retryable, page.localError]))) return
       // Retry removes the account and closes the editor.
       page.retry()
       expect(function() { return !one.saving && page.error === "" && !page.editing }, 18000, "Retry saves the removal", function() { return JSON.stringify([one.saving, page.error, page.editing]) })
@@ -918,6 +1003,16 @@ ShellRoot {
       var context = shell.findText(body, '<b>Bold</b> <img src="x">'), name = shell.findText(body, "<i>Work</i>")
       if (!check(context.textFormat === Text.PlainText && name && name.textFormat === Text.PlainText, "page-controlled text is plain text: " + JSON.stringify([context.textFormat, name && name.textFormat]))) return
       if (!check(shell.findText(body, one.tr("Not running")) !== null, "a closed account says it is not running")) return
+      // Line breaks and control characters in a window title fold to one line,
+      // and single-line row labels cap lineCount at 1 even if fed a newline.
+      Plugin.TeamsService.windows = [shell.teamsWindow("teams-work", "(2) Chat\r\nSub\x07 | Microsoft Teams")]
+      var folded = shell.innerText(body, "Chat Sub")
+      if (!check(folded !== null && folded.lineCount === 1, "folded window context renders on one line: " + JSON.stringify([folded && folded.text, folded && folded.lineCount]))) return
+      body.accounts = [Object.assign({}, one.accounts[0], { name: "First\nSecond", context: "Alpha\nBeta" })]
+      var rawName = shell.innerText(body, "First\nSecond"), rawContext = shell.innerText(body, "Alpha\nBeta")
+      var singleLine = rawName !== null && rawName.lineCount === 1 && rawContext !== null && rawContext.lineCount === 1
+      body.accounts = Qt.binding(function() { return one.displayed })
+      if (!check(singleLine, "row name and context labels stay on one line: " + JSON.stringify([rawName && rawName.lineCount, rawContext && rawContext.lineCount]))) return
       next()
     },
 
@@ -1008,6 +1103,32 @@ ShellRoot {
       var drawn = Kit.FoamyPalette.contrastRatio(marker.color, Qt.tint(card, row.color))
       if (!check(Qt.colorEqual(marker.color, shell.markerUnderCursor), "the running marker keeps its colour off the cursor (" + shell.markerUnderCursor + ", then " + marker.color + ")")) return
       if (!check(drawn >= 4.5, "the running marker reads at rest (" + marker.color + " " + drawn.toFixed(2) + ":1 on " + Qt.tint(card, row.color) + ")")) return
+      // Account editor form buttons in a light theme with a pastel accent:
+      // raw Commons.Color.accent fails 4.5:1 on the card, while FoamyButton
+      // surfaces ("destructive", "secondary", "primary") read at >= 4.5:1.
+      shell.applyTheme(lightToml.text().replace(/#1e66f5/g, "#89dceb"))
+      one.openSettings()
+      expect(function() { return Commons.Color.accent.toString() === "#89dceb" && one.editingSettings && shell.page() !== null }, 5000, "Settings opens in the light pastel-accent theme")
+    },
+    function() {
+      var page = shell.page()
+      page.edit(one.definitions[0])
+      expect(function() { return page.editing && shell.findButton(page, one.tr("Save")) !== null }, 5000, "the account editor opens on the account")
+    },
+    function() {
+      var page = shell.page(), card = one.popup.cardItem.color
+      if (!check(Kit.FoamyPalette.contrastRatio(Commons.Color.accent, card) < 4.5, "the light theme's raw accent fails 4.5:1 on the card")) return
+      for (var spec of [["Remove", "destructive"], ["Cancel", "secondary"], ["Save", "primary"]]) {
+        var btn = shell.findButton(page, one.tr(spec[0])), label = shell.innerText(btn, one.tr(spec[0]))
+        if (!check(btn !== null && label !== null, spec[0] + " button shows")) return
+        var surface = Qt.tint(card, btn.color)
+        var ratio = Kit.FoamyPalette.contrastRatio(label.color, surface)
+        if (!check(ratio >= 4.5, spec[0] + " button label reads at 4.5:1 (" + label.color + " " + ratio.toFixed(2) + ":1 on " + surface + ")")) return
+        if (!check(btn.kind === spec[1] && btn.height === Kit.FoamyStyle.controlHeight,
+                   spec[0] + " uses FoamyButton (" + spec[1] + "): " + JSON.stringify([btn.kind, btn.height]))) return
+      }
+      page.leaveEditor()
+      one.closeSettings()
       one.close()
       shell.applyTheme(shell.savedTheme)
       expect(function() { return shell.colours() === shell.savedColours }, 5000, "the theme before the switch is read again",
@@ -1122,6 +1243,20 @@ ShellRoot {
     for (var i = 0; i < kids.length; i++) { var hit = findText(kids[i], text); if (hit) return hit }
     return null
   }
+  function findButton(item, label) {
+    if (!item || !item.visible) return null
+    if (item.clicked !== undefined && (item.text === label || item.label === label)) return item
+    var kids = item.children || []
+    for (var i = 0; i < kids.length; i++) { var hit = findButton(kids[i], label); if (hit) return hit }
+    return null
+  }
+  function innerText(item, label) {
+    if (!item || !item.visible) return null
+    if (item.lineCount !== undefined && item.text === label) return item
+    var kids = item.children || []
+    for (var i = 0; i < kids.length; i++) { var hit = innerText(kids[i], label); if (hit) return hit }
+    return null
+  }
   function cliLog() {
     cliView.reload()
     var text = cliView.text().trim()
@@ -1227,7 +1362,7 @@ def run():
         print("  the IPC conflict warning was not seen; the leader check cannot work")
     if ipc_conflict:
         print("  more than one bar enabled the foamy.teams IPC handler")
-    expected = ("wl_display", "window masks", "foamy-teams-probe")
+    expected = ("wl_display", "window masks", "foamy-teams-probe", "foamy-teams-missing-sh")
     for line in r.log.splitlines():
         if ("WARN" in line or "rror" in line) and not any(text in line for text in expected):
             print("  log:", line.strip())
