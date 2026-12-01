@@ -15,6 +15,7 @@ FoamySettingsPage {
 
   required property var settings
   property var candidates: []
+  property var openAppIds: []
   property string localError: ""
   property bool editing: false
   property var draft: ({})
@@ -383,7 +384,7 @@ FoamySettingsPage {
           value: "",
           label: root.tr("Manual application ID")
         }
-      ].concat(Model.candidates(root.candidates))
+      ].concat(root.candidates)
       onChanged: function (value) {
         root.change("appId", value)
       }
@@ -400,9 +401,7 @@ FoamySettingsPage {
       onTextEdited: root.change("appId", text)
     }
     Label {
-      visible: !!root.draft.appId && !root.candidates.some(function (w) {
-        return w.appId.toLowerCase() === String(root.draft.appId).toLowerCase()
-      })
+      visible: !!root.draft.appId && root.openAppIds.indexOf(String(root.draft.appId).toLowerCase()) < 0
       width: parent.width
       text: root.tr("No matching window yet")
       color: FoamyPalette.mutedText

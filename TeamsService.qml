@@ -1,4 +1,5 @@
 pragma Singleton
+pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell.Io
 import Quickshell.Wayland
@@ -13,7 +14,7 @@ import "Model.js" as Model
 //   trackedAppIds     lower-case IDs of the enabled accounts (set by the leader)
 //   windows           [{appId, title, activated, toplevel}] for tracked windows
 //   candidatesWanted  a Settings page is open: also list every window's ID
-//   candidates        [{appId, title}] of all windows, only while wanted
+//   candidates        selectable Teams IDs in picker order, only while wanted
 //   launchingId       the account being launched, "" when none (every bar
 //                     shows it; one launch at a time per shell)
 //   launchError       English message of the last failed launch, "" when none
@@ -24,6 +25,9 @@ QtObject {
   property bool candidatesWanted: false
   property var windows: []
   property var candidates: []
+  readonly property var openAppIds: candidatesWanted ? toplevelList().map(function (w) {
+    return String(w.appId || "").toLowerCase()
+  }) : []
   property string launchingId: ""
   property string launchError: ""
   // The launching account's lower-case application ID, its definition
@@ -100,12 +104,12 @@ QtObject {
   }
 
   function refreshCandidates() {
-    candidates = candidatesWanted ? toplevelList().map(function (w) {
-      return {
-        appId: String(w.appId || ""),
-        title: String(w.title || "")
-      }
-    }) : []
+    candidateSettle.stop()
+    var next = candidatesWanted ? Model.candidates(toplevelList()) : []
+    if (next.length !== candidates.length || next.some(function (row, index) {
+      return row.value !== root.candidates[index].value
+    }))
+      candidates = next
   }
 
   // Starts `command` for account `id` unless a launch is already running on
@@ -180,6 +184,11 @@ QtObject {
     onTriggered: root.publishSettled()
   }
 
+  property Timer candidateSettle: Timer {
+    interval: root.settleMs
+    onTriggered: root.refreshCandidates()
+  }
+
   property Process launcher: Process {
     onExited: function (code, status) {
       var gen = root.launcherGeneration
@@ -228,7 +237,8 @@ QtObject {
         target: watcher.modelData
         enabled: root.candidatesWanted
         function onTitleChanged() {
-          root.refreshCandidates()
+          if (!root.candidateSettle.running)
+            root.candidateSettle.start()
         }
       }
     }

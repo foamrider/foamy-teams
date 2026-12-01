@@ -7,8 +7,9 @@ function singleLine(value) {
 function titleState(title) {
   var raw = singleLine(title)
   var count = raw.match(/^\(([0-9]+)\)\s*/)
-  // Whole words only: a chat named "Designing" or "Blog index" is no sign-in page.
-  var known = /Microsoft Teams/i.test(raw) && !/\b(?:sign[ -]?in|log[ -]?in)\b/i.test(raw)
+  // Sign-in pages use a page label on either side of the Teams brand.
+  var signIn = /^(?:(?:sign[ -]?in|log[ -]?in)(?: to your account)?\s*[|-]\s*Microsoft Teams|Microsoft Teams\s*[|-]\s*(?:sign[ -]?in|log[ -]?in)(?: to your account)?)$/i
+  var known = /Microsoft Teams/i.test(raw) && !signIn.test(raw)
   var unread = count && known ? Number(count[1]) : known ? 0 : null
   if (unread !== null && (!isFinite(unread) || unread > 9007199254740991)) unread = null
   // raw is trimmed and the result is trimmed again, so the suffix pattern
@@ -59,7 +60,7 @@ function validAppId(id) {
   return typeof id === "string" && id.trim() !== "" && id.length <= 512 && !/[\x00-\x1f\x7f]/.test(id)
 }
 function candidates(windows) {
-  var seen={}
+  var seen=Object.create(null)
   return (windows || []).filter(function(w) {
     var id=text(w && w.appId), key=id.toLowerCase()
     if (!validAppId(id) || (!/teams/i.test(id) && !/Microsoft Teams/i.test(text(w.title))) || seen[key]) return false
@@ -73,7 +74,7 @@ function accountSignature(definition) {
 // Lower-case application IDs of the enabled accounts: the only windows whose
 // titles the widget reads.
 function trackedAppIds(definitions) {
-  var seen={}
+  var seen=Object.create(null)
   return (definitions || []).filter(function(d) { return d && d.enabled && text(d.appId) }).map(function(d) { return d.appId.toLowerCase() })
     .filter(function(id) { if (seen[id]) return false; seen[id]=true; return true }).sort()
 }

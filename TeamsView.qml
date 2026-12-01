@@ -29,6 +29,7 @@ PanelKeyCatcher {
   property bool editingSettings: false
   property var settings: ({})
   property var candidates: []
+  property var openAppIds: []
   property bool saving: false
   property string settingsError: ""
   property bool accountsLocked: false
@@ -346,6 +347,7 @@ PanelKeyCatcher {
     height: parent.height
     settings: root.settings
     candidates: root.candidates
+    openAppIds: root.openAppIds
     saving: root.saving
     queue: root.queue
     panelError: root.settingsError

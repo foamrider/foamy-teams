@@ -13,7 +13,7 @@ var fields=[
 ]
 function accountError(accounts) {
   if (!Array.isArray(accounts) || accounts.length>32) return "Use at most 32 accounts."
-  var ids={}, appIds={}
+  var ids=Object.create(null), appIds=Object.create(null)
   for (var i=0;i<accounts.length;i++) {
     var a=accounts[i]
     if (!a || typeof a!=="object" || Array.isArray(a)) return "Invalid account."

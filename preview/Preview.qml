@@ -137,14 +137,15 @@ Item {
             })
           accountsLocked: preview.invalid
           settingsError: preview.invalid ? FoamyI18n.t("Enter an HTTPS Teams URL.") + " " + FoamyI18n.t("Fix or remove the invalid account in shell.json to edit the account list.") : ""
+          openAppIds: ["teams-contoso", "teams-fabrikam"]
           candidates: [
             {
-              appId: "teams-contoso",
-              title: "(3) Design sync | Product | Microsoft Teams"
+              value: "teams-contoso",
+              label: "teams-contoso"
             },
             {
-              appId: "teams-fabrikam",
-              title: "Ada Lovelace | Microsoft Teams"
+              value: "teams-fabrikam",
+              label: "teams-fabrikam"
             }
           ]
         }

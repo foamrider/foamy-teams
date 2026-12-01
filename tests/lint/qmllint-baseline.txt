@@ -31,11 +31,6 @@ TeamsBarContent.qml: missing-property: Member "family" not found on type "QObjec
 TeamsBarContent.qml: missing-property: Member "iconCanvas" not found on type "QObject" | height: Style.bar.iconCanvas
 TeamsBarContent.qml: missing-property: Member "iconCanvas" not found on type "QObject" | width: Style.bar.iconCanvas
 TeamsService.qml: import: Type TeamsService not declared as singleton in qmldir but using pragma Singleton
-TeamsService.qml: unqualified: Unqualified access | enabled: root.candidatesWanted
-TeamsService.qml: unqualified: Unqualified access | root.refreshCandidates()
-TeamsService.qml: unqualified: Unqualified access | root.rematch()
-TeamsService.qml: unqualified: Unqualified access | root.scheduleUpdate()
-TeamsService.qml: unqualified: Unqualified access | root.scheduleUpdate()
 preview/Preview.qml: missing-property: Member "background" not found on type "QObject" | color: Commons.Color.bar.background
 preview/Preview.qml: missing-property: Member "text" not found on type "QObject" | foreground: Commons.Color.bar.text
 preview/Preview.qml: unqualified: Unqualified access | accounts: preview.empty ? [] : preview.previewState === "launching" ? preview.launchingAccounts : preview.accounts

@@ -126,7 +126,7 @@ test('a Teams title gives the unread count and the context; other titles give an
 test('a sign-in page is told apart by whole words, so a chat name that only contains the letters keeps its count', () => {
   for (const title of ['Sign in | Microsoft Teams', 'Sign-in | Microsoft Teams', 'Signin | Microsoft Teams', 'Log in | Microsoft Teams', 'Login | Microsoft Teams', 'Microsoft Teams - sign in to your account'])
     assert.equal(M.titleState(title).unread, null, title)
-  for (const [title, unread] of [['(5) Designing the UI | Microsoft Teams', 5], ['(1) Assigning tasks | Microsoft Teams', 1], ['(4) Blog index | Microsoft Teams', 4], ['Designing | Microsoft Teams', 0]])
+  for (const [title, unread] of [['(2) Login support | Microsoft Teams', 2], ['Sign in help | Microsoft Teams', 0], ['(5) Designing the UI | Microsoft Teams', 5], ['(1) Assigning tasks | Microsoft Teams', 1], ['(4) Blog index | Microsoft Teams', 4], ['Designing | Microsoft Teams', 0]])
     assert.equal(M.titleState(title).unread, unread, title)
 })
 
@@ -251,4 +251,14 @@ test('the manifest defaults and schema agree with the settings fields', () => {
 test('the avatar initial is one whole code point: an emoji surrogate pair stays together', () => {
   for (const [name, initial] of [['work', 'W'], ['\u{1F600} Fun', '\u{1F600}'], ['école', 'É'], ['', ''], [null, '']])
     assert.equal(M.initial(name), initial, JSON.stringify(name))
+})
+
+
+test('prototype names can identify a configured account and a selectable window', () => {
+  for (const key of ['constructor', '__proto__']) {
+    const accounts = [account(key, key)]
+    assert.equal(P.accountError(accounts), '')
+    assert.deepEqual(M.trackedAppIds(accounts), [key])
+    assert.deepEqual(M.candidates([{appId: key, title: 'Chat | Microsoft Teams'}]), [{value: key, label: key}])
+  }
 })

@@ -219,6 +219,7 @@ Panel {
         editingSettings: root.editingSettings
         settings: root.preferences
         candidates: TeamsService.candidates
+        openAppIds: TeamsService.openAppIds
         saving: root.saving
         queue: prefs
         settingsError: prefs.error ? root.tr(prefs.error) : root.accountsProblem ? root.tr(root.accountsProblem) + " " + root.tr("Fix or remove the invalid account in shell.json to edit the account list.") : root.configurationError ? root.tr(root.configurationError) : ""

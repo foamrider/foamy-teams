@@ -257,6 +257,20 @@ ShellRoot {
       next()
     },
 
+    function() {
+      Plugin.TeamsService.toplevelModel = toplevels
+      toplevels.values = [fakeOther]
+      shell.pickerPublications = 0
+      fakeOther.title = "unrelated title"
+      fakeOther.title = "another unrelated title"
+      fakeOther.title = "Chat | Microsoft Teams"
+      expect(function() { return shell.pickerPublications > 0 }, 2000, "a window becoming a Teams chat updates the picker")
+    },
+    function() {
+      if (!check(shell.pickerPublications === 1, "only the changed picker options were published: " + shell.pickerPublications)) return
+      next()
+    },
+
     // --- saves: two quick inline saves while the entry is stale -----------
     function() {
       if (!reset("saves", { accounts: shell.accounts, showCount: true })) return
@@ -1165,6 +1179,7 @@ ShellRoot {
   property int clientBase: 0
   function clientRuns() { return clientLog().slice(clientBase) }
   FileView { id: clientView; path: Quickshell.env("FOAMY_CLIENT_LOG"); blockLoading: true; printErrors: false }
+  property int pickerPublications: 0
   property int published: 0
   property int publishedDuringChurn: -1
   property double churnStarted: 0
@@ -1198,6 +1213,7 @@ ShellRoot {
   function readWindows() { return JSON.stringify(Plugin.TeamsService.windows.map(function(w) { return [w.appId, w.title] })) }
   Connections {
     target: Plugin.TeamsService
+    function onCandidatesChanged() { shell.pickerPublications++ }
     function onWindowsChanged() { if (churn.running) shell.published++ }
   }
   // 30 title changes 50 ms apart (1.5 s), each well inside the 250 ms settle window.
