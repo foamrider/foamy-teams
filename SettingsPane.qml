@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
 import qs.Commons
-import qs.Commons as Commons
 import "kit"
 import "kit/FoamyPrefs.js" as Prefs
 import "Preferences.js" as Preferences
@@ -16,6 +15,7 @@ FoamySettingsPage {
 
   required property var settings
   property var candidates: []
+  property var openAppIds: []
   property string localError: ""
   property bool editing: false
   property var draft: ({})
@@ -25,15 +25,27 @@ FoamySettingsPage {
   // The stored account list is invalid (see Panel.accountsProblem): no
   // account edits until shell.json is fixed.
   property bool accountsLocked: false
+  // The FoamyPrefsQueue the options save through (none in the preview). The
+  // dropdowns are linked to it and their key: a pick it refuses gives way
+  // at once, so the saved choice shows beside the error.
+  property FoamyPrefsQueue queue: null
   readonly property var definitions: pref("accounts")
 
   signal save(string key, var value)
   signal backToPanel
 
   title: FoamyI18n.t(editing ? (adding ? "New account" : "Edit account") : "Settings")
-  // Local validation first, then the panel's save error.
+  // The editor's text fields. A failed paste sets one's pasteError (the kit's
+  // English message); the field clears it when its text changes, a new paste
+  // starts or it hides, and a save from the editor clears it.
+  readonly property var textFields: [nameField, appIdField, browserField, profileField, urlField, commandField]
+  readonly property string pasteError: textFields.reduce(function (error, field) {
+    return error || field.pasteError
+  }, "")
+  // A failed paste first: it is newer than the last save, which clears it.
+  // Then local validation, then the panel's save error.
   property string panelError: ""
-  error: localError || panelError
+  error: pasteError ? tr(pasteError) : localError || panelError
   onBack: {
     if (editing)
       leaveEditor()
@@ -81,9 +93,16 @@ FoamySettingsPage {
     next[key] = value
     draft = next
   }
+  // A save is the user's next action after a failed paste: its own error
+  // must show, and the older paste error would hide it.
+  function clearPasteErrors() {
+    for (const field of textFields)
+      field.pasteError = ""
+  }
   function saveAccount() {
     if (accountsLocked)
       return
+    clearPasteErrors()
     if (accountsBaseline !== JSON.stringify(definitions)) {
       localError = tr("Settings changed elsewhere. Reopen the account editor.")
       return
@@ -115,10 +134,13 @@ FoamySettingsPage {
       leaveEditor()
   }
   function remove(id) {
-    if (!accountsLocked)
-      root.save("accounts", definitions.filter(function (a) {
-        return a.id !== id
-      }))
+    if (accountsLocked)
+      return
+    clearPasteErrors()
+    localError = ""
+    root.save("accounts", definitions.filter(function (a) {
+      return a.id !== id
+    }))
   }
   function move(index, delta) {
     if (accountsLocked)
@@ -184,12 +206,15 @@ FoamySettingsPage {
               text: accountRow.modelData.name
               elide: Text.ElideRight
               wrapMode: Text.NoWrap
+              maximumLineCount: 1
               font.pixelSize: FoamyStyle.font.subtitle
             }
             Label {
               text: root.tr(accountRow.modelData.enabled ? "Enabled" : "Disabled")
               color: FoamyPalette.secondaryText
               font.pixelSize: FoamyStyle.font.caption
+              wrapMode: Text.NoWrap
+              maximumLineCount: 1
             }
           }
           FoamyAction {
@@ -253,6 +278,8 @@ FoamySettingsPage {
       label: root.tr("When all accounts are closed")
       // Keep the existing boolean so saved Hide choices still apply.
       value: root.pref("hideWhenClosed") ? "hide" : "mute"
+      queue: root.queue
+      queueKey: "hideWhenClosed"
       options: [
         {
           value: "mute",
@@ -275,6 +302,8 @@ FoamySettingsPage {
       value: root.definitions.some(function (a) {
         return a.enabled && a.id === root.pref("defaultAccount")
       }) ? root.pref("defaultAccount") : ""
+      queue: root.queue
+      queueKey: "defaultAccount"
       options: [
         {
           value: "",
@@ -355,7 +384,7 @@ FoamySettingsPage {
           value: "",
           label: root.tr("Manual application ID")
         }
-      ].concat(Model.candidates(root.candidates))
+      ].concat(root.candidates)
       onChanged: function (value) {
         root.change("appId", value)
       }
@@ -364,6 +393,7 @@ FoamySettingsPage {
       text: root.tr("Application ID")
     }
     SafeTextField {
+      id: appIdField
       width: parent.width
       text: root.draft.appId || ""
       translate: FoamyI18n.t
@@ -371,9 +401,7 @@ FoamySettingsPage {
       onTextEdited: root.change("appId", text)
     }
     Label {
-      visible: !!root.draft.appId && !root.candidates.some(function (w) {
-        return w.appId.toLowerCase() === String(root.draft.appId).toLowerCase()
-      })
+      visible: !!root.draft.appId && root.openAppIds.indexOf(String(root.draft.appId).toLowerCase()) < 0
       width: parent.width
       text: root.tr("No matching window yet")
       color: FoamyPalette.mutedText
@@ -389,6 +417,7 @@ FoamySettingsPage {
       text: root.tr("Browser executable")
     }
     SafeTextField {
+      id: browserField
       width: parent.width
       text: root.draft.browser || ""
       translate: FoamyI18n.t
@@ -399,6 +428,7 @@ FoamySettingsPage {
       text: root.tr("Browser profile")
     }
     SafeTextField {
+      id: profileField
       width: parent.width
       text: root.draft.profile || ""
       translate: FoamyI18n.t
@@ -409,6 +439,7 @@ FoamySettingsPage {
       text: root.tr("Teams URL")
     }
     SafeTextField {
+      id: urlField
       width: parent.width
       text: root.draft.url || ""
       translate: FoamyI18n.t
@@ -419,6 +450,7 @@ FoamySettingsPage {
       text: root.tr("Advanced launch arguments (JSON array)")
     }
     SafeTextField {
+      id: commandField
       width: parent.width
       text: root.commandDraft
       translate: FoamyI18n.t
@@ -434,32 +466,30 @@ FoamySettingsPage {
     RowLayout {
       width: parent.width
       spacing: FoamyStyle.gap
-      FoamyAction {
+      FoamyButton {
         visible: !root.adding
         enabled: !root.accountsLocked
         focusable: true
-        destructive: true
-        label: root.tr("Remove")
+        kind: "destructive"
+        text: root.tr("Remove")
         iconName: "trash"
-        foreground: FoamyPalette.secondaryText
         onClicked: root.remove(root.draft.id)
       }
-      FoamyAction {
+      FoamyButton {
         focusable: true
-        label: root.tr("Cancel")
-        iconName: ""
-        foreground: FoamyPalette.secondaryText
+        kind: "secondary"
+        text: root.tr("Cancel")
         onClicked: root.leaveEditor()
       }
       Item {
         Layout.fillWidth: true
       }
-      FoamyAction {
+      FoamyButton {
         enabled: !root.accountsLocked
         focusable: true
-        label: root.tr("Save")
+        kind: "primary"
+        text: root.tr("Save")
         iconName: "check"
-        foreground: Commons.Color.accent
         onClicked: root.saveAccount()
       }
     }

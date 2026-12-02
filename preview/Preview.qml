@@ -87,8 +87,15 @@ Item {
   // A hand-edited shell.json with one invalid account: the list reads empty and editing is blocked.
   readonly property bool invalid: previewState === "invalid"
 
-  onPreviewStateChanged: if (previewState === "editor" && popup.bodyItem)
-    popup.bodyItem.editAccount(definitions[0])
+  // Called later, once the view's bindings follow the new state: in the
+  // handler they may still hold the state before ("invalid" locks the
+  // account list, and the editor then refuses to open).
+  function openEditor() {
+    if (previewState === "editor" && popup.bodyItem)
+      popup.bodyItem.editAccount(definitions[0])
+  }
+  onPreviewStateChanged: if (previewState === "editor")
+    Qt.callLater(openEditor)
 
   FoamyPopup {
     id: previewPopup
@@ -130,14 +137,15 @@ Item {
             })
           accountsLocked: preview.invalid
           settingsError: preview.invalid ? FoamyI18n.t("Enter an HTTPS Teams URL.") + " " + FoamyI18n.t("Fix or remove the invalid account in shell.json to edit the account list.") : ""
+          openAppIds: ["teams-contoso", "teams-fabrikam"]
           candidates: [
             {
-              appId: "teams-contoso",
-              title: "(3) Design sync | Product | Microsoft Teams"
+              value: "teams-contoso",
+              label: "teams-contoso"
             },
             {
-              appId: "teams-fabrikam",
-              title: "Ada Lovelace | Microsoft Teams"
+              value: "teams-fabrikam",
+              label: "teams-fabrikam"
             }
           ]
         }
