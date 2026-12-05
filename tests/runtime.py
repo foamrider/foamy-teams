@@ -1,5 +1,5 @@
 """Load the real Panel.qml twice (two monitors) in an isolated offscreen shell
-on Omarchy 4.5 and run named scenarios through it: IPC through `qs ipc`, the
+on the selected Omarchy shell and run named scenarios through it: IPC through `qs ipc`, the
 lazy popup body, the Settings page and its account editor, the keys after the
 editor closes on a focused field and after the popup closes on Settings and
 opens again (real Esc), saves (inline and a failed `omarchy bar set`
@@ -17,7 +17,7 @@ preview/Preview.qml's editor state, walked as the kit's render harness does.
 
   python3 tests/runtime.py
 
-Runs on the installed /usr/share/omarchy/shell, or the tree in FOAMY_HOST_45.
+The kit selects the configured test shell or the installed release.
 
 Uses foamy-kit's preview harness (FOAMY_KIT, default ~/GitHub/Personal/foamy-kit):
 temp HOME/XDG dirs, no Wayland/Hyprland variables, no host scripts run. The
@@ -34,8 +34,6 @@ from pathlib import Path
 
 plugin = Path(__file__).resolve().parents[1]
 kit = Path(os.environ.get("FOAMY_KIT", Path.home() / "GitHub/Personal/foamy-kit"))
-# The installed shell is 4.5; set before the harness reads it.
-os.environ.setdefault("FOAMY_HOST_45", "/usr/share/omarchy/shell")
 sys.path.insert(0, str(kit / "preview"))
 import harness  # noqa: E402
 
@@ -467,7 +465,8 @@ ShellRoot {
       view.moveRequested(0, 1)
       if (!check(shell.keysBorders(view).join() === "settings", "↓ onto Settings: the keys' border on the band's button (" + shell.keysBorders(view) + ")")) return
       view.moveRequested(0, -1)
-      view.activateRequested()
+      view.forceActiveFocus()
+      ev.keyClick(Qt.Key_Return, Qt.NoModifier, -1)
       if (!check(fakeHome.activations === 2 && fakeWindow.activations === 1 && !one.opened, "the keys move to the second account and focus it: " + JSON.stringify([fakeWindow.activations, fakeHome.activations, one.opened]))) return
       one.open()
       expect(function() { return one.opened }, 5000, "the popup opens again after Enter")
@@ -1343,7 +1342,7 @@ fi
 
 
 def run():
-    r = harness.Run("4.5", SHELL, plugin=plugin, prefix="foamy-teams-runtime-")
+    r = harness.Run(harness.test_host(), SHELL, plugin=plugin, prefix="foamy-teams-runtime-")
     stub = r.base / "bin"
     stub.mkdir()
     log = r.base / "cli.log"
