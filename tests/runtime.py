@@ -467,7 +467,7 @@ ShellRoot {
       view.moveRequested(0, 1)
       if (!check(shell.keysBorders(view).join() === "settings", "↓ onto Settings: the keys' border on the band's button (" + shell.keysBorders(view) + ")")) return
       view.moveRequested(0, -1)
-      view.activateRequested()
+      view.activateRequested(Qt.NoModifier)
       if (!check(fakeHome.activations === 2 && fakeWindow.activations === 1 && !one.opened, "the keys move to the second account and focus it: " + JSON.stringify([fakeWindow.activations, fakeHome.activations, one.opened]))) return
       one.open()
       expect(function() { return one.opened }, 5000, "the popup opens again after Enter")
