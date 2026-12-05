@@ -6,7 +6,7 @@ Microsoft Teams account switching and unread status.
 
 ## Install
 
-Requires Omarchy 4.5 with Quickshell's Wayland
+Requires Omarchy 4.5 or 4.6 with Quickshell's Wayland
 toplevel support and a browser or client that opens Teams in separate account
 windows. No Microsoft API credentials are required. Python 3 is used only by the
 development tests.

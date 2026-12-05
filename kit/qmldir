@@ -1,5 +1,6 @@
-# foamy-kit 0.17.1 3b0188011db08dee396aabf41a7ba64111a771d2927a4aec9a283ef251fdcb82 — do not edit; change foamy-kit and run sync
+# foamy-kit 0.18.1 bbddac6bdbee96806b3c755212424a6b30624b0f8fd52232f53caa961c41b3a8 — do not edit; change foamy-kit and run sync
 FoamyAction 1.0 FoamyAction.qml
+FoamyBusyIcon 1.0 FoamyBusyIcon.qml
 FoamyButton 1.0 FoamyButton.qml
 FoamyClickAway 1.0 FoamyClickAway.qml
 FoamyClipboard 1.0 FoamyClipboard.qml

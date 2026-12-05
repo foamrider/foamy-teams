@@ -318,21 +318,13 @@ PanelKeyCatcher {
                 }
               }
             }
-            FoamyIcon {
-              id: actionIcon
+            FoamyBusyIcon {
               Layout.preferredWidth: FoamyStyle.iconSize - Style.space(3)
               Layout.preferredHeight: Layout.preferredWidth
               Layout.alignment: Qt.AlignVCenter
-              name: row.launching ? "refresh-cw" : row.modelData.running ? "app-window" : "play"
+              idleName: row.modelData.running ? "app-window" : "play"
+              spinning: row.launching
               color: row.active ? FoamyPalette.text : FoamyPalette.secondaryText
-              RotationAnimation on rotation {
-                running: row.launching && row.visible && !FoamyMotion.reduceMotion
-                from: 0
-                to: 360
-                duration: FoamyMotion.spin
-                loops: Animation.Infinite
-                onStopped: actionIcon.rotation = 0
-              }
             }
           }
         }
