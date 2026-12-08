@@ -311,6 +311,110 @@ ShellRoot {
       next()
     },
 
+    // --- failed account save: Retry after another monitor saved a rename ---
+    function() {
+      if (!reset("account retry conflict", { accounts: [shell.work, shell.home] })) return
+      one.openSettings()
+      expect(function() { return one.editingSettings && shell.page() !== null }, 5000, "Settings opens")
+    },
+    function() {
+      var page = shell.page()
+      // Monitor two sees the saved reorder before monitor one gets the update.
+      page.move(0, 1)
+      shell.reflect(two)
+      page.edit(one.definitions[0])
+      shell.inline = false
+      shell.failNextCli()
+      shell.findButton(page, one.tr("Remove")).clicked()
+      expect(function() { return !one.saving && shell.findButton(page, one.tr("Retry")) !== null }, 18000, "failed removal offers Retry")
+    },
+    function() {
+      shell.inline = true
+      two.savePreference("accounts", [two.definitions[0], shell.account(two.definitions[1], { name: "Work elsewhere" })])
+      shell.reflect(two)
+      shell.reflect(one)
+      var writes = shell.calls.length, page = shell.page()
+      if (!check(one.definitions.find(function(a) { return a.id === "work" }).name === "Work elsewhere",
+                 "the reopened editor can read the other monitor's rename before Retry")) return
+      shell.findButton(page, one.tr("Retry")).clicked()
+      if (!check(shell.calls.length === writes, "Retry must not write the old list over the second monitor's rename")) return
+      if (!check(page.error === one.tr("Settings changed elsewhere. Reopen the account editor.") && !page.retryable,
+                 "the stale removal explains how to recover and cannot be retried again")) return
+      page.leaveEditor()
+      page.edit(one.definitions[0])
+      shell.findButton(page, one.tr("Remove")).clicked()
+      if (!check(shell.calls.length === writes + 1 && JSON.stringify(shell.savedIds()) === '["work"]' &&
+                 shell.calls[writes].settings.accounts[0].name === "Work elsewhere", "reopening permits removal and keeps the other monitor's rename")) return
+      next()
+    },
+
+    // A reflection of our reorder followed by another monitor's reversal
+    // can return to the original stored list before the failed save rolls back.
+    function() {
+      if (!reset("account retry after reorder reversal", { accounts: [shell.work, shell.home] })) return
+      one.openSettings()
+      expect(function() { return one.editingSettings && shell.page() !== null }, 5000, "Settings opens")
+    },
+    function() {
+      var page = shell.page()
+      page.move(0, 1)
+      var reordered = shell.calls[shell.calls.length - 1].settings
+      two.settings = reordered
+      page.edit(one.definitions[0])
+      shell.inline = false
+      shell.failNextCli()
+      shell.findButton(page, one.tr("Remove")).clicked()
+      one.settings = reordered
+      shell.inline = true
+      two.savePreference("accounts", [shell.work, shell.home])
+      shell.reflect(one)
+      shell.reflect(two)
+      expect(function() { return !one.saving && shell.findButton(page, one.tr("Retry")) !== null }, 18000, "failed removal settles after the second reorder")
+    },
+    function() {
+      var writes = shell.calls.length, page = shell.page()
+      page.leaveEditor()
+      page.edit(one.definitions.find(function(account) { return account.id === "work" }))
+      page.change("name", "Work updated")
+      page.saveAccount()
+      if (!check(shell.calls.length === writes + 1 && JSON.stringify(shell.savedIds()) === '["work","home"]'
+                 && shell.calls[writes].settings.accounts[0].name === "Work updated",
+                 "a reopened editor preserves the other monitor's order after rollback")) return
+      next()
+    },
+
+    // A successful preference save can clear Retry while the account rollback is still visible.
+    function() {
+      if (!reset("account rollback after unrelated save", { accounts: [shell.work, shell.home] })) return
+      one.openSettings()
+      expect(function() { return one.editingSettings && shell.page() !== null }, 5000, "Settings opens")
+    },
+    function() {
+      var page = shell.page()
+      page.move(0, 1)
+      shell.reflect(two)
+      page.edit(one.definitions[0])
+      shell.inline = false
+      shell.failNextCli()
+      shell.findButton(page, one.tr("Remove")).clicked()
+      expect(function() { return !one.saving && page.retryable }, 18000, "account removal fails")
+    },
+    function() {
+      var page = shell.page()
+      shell.inline = true
+      one.savePreference("showContext", true)
+      two.savePreference("accounts", [shell.home, shell.account(shell.work, { name: "Work elsewhere" })])
+      shell.reflect(one)
+      page.leaveEditor()
+      page.edit(one.definitions.find(function(account) { return account.id === "home" }))
+      page.change("name", "Home updated")
+      page.saveAccount()
+      var list = shell.calls[shell.calls.length - 1].settings.accounts
+      if (!check(list[0].name === "Home updated" && list[1].name === "Work elsewhere",
+                 "an unrelated save before a later host rename keeps both account edits")) return
+      next()
+    },
+
     // --- closed mode: Dim and Hide ----------------------------------------
     function() {
       if (!reset("closed mode", { accounts: shell.accounts, showCount: true })) return
@@ -595,7 +699,7 @@ ShellRoot {
       Plugin.TeamsService.launchError = ""
       Plugin.TeamsService.launchTimeout.interval = 200
       Plugin.TeamsService.launch("work", "teams-work", ["sleep", "30"], two)
-      expect(function() { return two.launchingId === "" && !Plugin.TeamsService.launcher.running }, 3000, "endLaunch stops a still-running launcher process",
+      expect(function() { return two.launchingId === "" && !Plugin.TeamsService.launcher.running }, 3000, "a timed-out launch stops its launcher process",
              function() { return JSON.stringify([two.launchingId, Plugin.TeamsService.launcher.running, two.launchError, shell.launchFailures]) })
     },
     function() {
@@ -937,11 +1041,16 @@ ShellRoot {
     function() {
       var page = shell.page()
       if (!check(page.error === Kit.FoamyI18n.t("Couldn't save the setting.") && page.retryable === true, "Remove after a refused Save clears localError and shows the failed save with Retry: " + JSON.stringify([page.error, page.retryable, page.localError]))) return
-      // Retry removes the account and closes the editor.
-      page.retry()
+      // A change to a different setting on monitor two still permits Retry.
+      shell.inline = true
+      two.savePreference("showContext", true)
+      shell.reflect(one)
+      shell.inline = false
+      shell.findButton(page, one.tr("Retry")).clicked()
       expect(function() { return !one.saving && page.error === "" && !page.editing }, 18000, "Retry saves the removal", function() { return JSON.stringify([one.saving, page.error, page.editing]) })
     },
     function() {
+      if (!check(one.definitions.length === 0 && one.preference("showContext"), "Retry removes the account and preserves the second monitor's preference")) return
       shell.inline = true
       clipboardMode.setText("normal")
       language.setText("en\n")

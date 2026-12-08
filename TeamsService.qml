@@ -149,9 +149,6 @@ QtObject {
       launchFailed(owner)
     }
   }
-  function endLaunch(error) {
-    finishLaunch(activeLaunchGeneration, error, true)
-  }
   function reconcileLaunch(accounts) {
     if (activeLaunchGeneration === 0)
       return

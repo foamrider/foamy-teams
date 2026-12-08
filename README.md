@@ -114,17 +114,8 @@ tests/validate.sh --ci      # node tests and host-free checks only
 tests/validate.sh --fast    # skips the offscreen Quickshell tests
 ```
 
-The suite runs `node tests/model.test.js`, `node tests/i18n.test.cjs`,
-`node tests/launch.test.js`, foamy-kit's `preview/i18n_runtime.py .` and
-`python3 tests/runtime.py` (offscreen, two bars).
-
-The tests target Omarchy 4.5: the installed `/usr/share/omarchy/shell`, or
-another shell tree in `FOAMY_HOST_45`.
-
-Shared components (popup, header, settings page, icons, i18n) come from
-[foamy-kit](https://github.com/foamrider/foamy-kit) as stamped copies in `kit/`;
-don't edit them here. `preview/Preview.qml` renders mock states with the kit's
-preview harness; the screenshot uses demo accounts.
+See [tests/suite.sh](tests/suite.sh) for the model, launch and offscreen tests.
+The screenshot harness uses demo accounts from `preview/Preview.qml`.
 
 ## Remove
 
