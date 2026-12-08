@@ -11,23 +11,36 @@ var fields=[
   {key:"unreadFirst",type:"boolean",defaultValue:false},
   {key:"defaultAccount",type:"string",maxLength:80,defaultValue:""}
 ]
+function accountText(value, maxLength) {
+  return typeof value === "string" && value.length <= maxLength && !/[\x00-\x1f\x7f]/.test(value)
+}
+
+function launchError(account) {
+  if (!accountText(account.profile, 256)) return "Enter a valid browser profile."
+  if (!accountText(account.browser, 256) || !account.browser || /\s/.test(account.browser)) return "Enter a browser executable without arguments."
+  if (!accountText(account.url, 2048) || !/^https:\/\/[^\s/?#]+(?:[/?#][^\s]*)?$/.test(account.url)) return "Enter an HTTPS Teams URL."
+  var args = account.command
+  if (!Array.isArray(args) || args.length > 64 || args.some(function(v) {
+    return typeof v !== "string" || v.length > 4096 || v.indexOf("\x00") >= 0
+  }) || (args.length && !args[0].trim())) return "Enter a JSON array of command arguments, or []."
+  return ""
+}
+
 function accountError(accounts) {
-  if (!Array.isArray(accounts) || accounts.length>32) return "Use at most 32 accounts."
-  var ids=Object.create(null), appIds=Object.create(null)
-  for (var i=0;i<accounts.length;i++) {
-    var a=accounts[i]
-    if (!a || typeof a!=="object" || Array.isArray(a)) return "Invalid account."
-    if (typeof a.id!=="string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(a.id) || ids[a.id]) return "Account IDs must be unique."
-    ids[a.id]=true
-    if (typeof a.name!=="string" || !a.name.trim() || a.name.length>120 || /[\x00-\x1f\x7f]/.test(a.name)) return "Enter an account name."
-    if (typeof a.appId!=="string" || !a.appId.trim() || a.appId.length>512 || /[\x00-\x1f\x7f]/.test(a.appId)) return "Choose a window or enter its application ID."
-    if (appIds[a.appId.toLowerCase()]) return "This application ID is already assigned to an account."
-    appIds[a.appId.toLowerCase()]=true
-    if (typeof a.enabled!=="boolean") return "Invalid account."
-    if (typeof a.profile!=="string" || a.profile.length>256 || /[\x00-\x1f\x7f]/.test(a.profile)) return "Enter a valid browser profile."
-    if (typeof a.browser!=="string" || !a.browser.trim() || a.browser.length>256 || /[\x00-\x20\x7f\s]/.test(a.browser)) return "Enter a browser executable without arguments."
-    if (typeof a.url!=="string" || a.url.length>2048 || /[\x00-\x20\x7f]/.test(a.url) || !/^https:\/\/[^\s/?#]+(?:[/?#][^\s]*)?$/.test(a.url)) return "Enter an HTTPS Teams URL."
-    if (!Array.isArray(a.command) || a.command.length>64 || a.command.some(function(v) { return typeof v!=="string" || v.length>4096 || v.indexOf("\x00")>=0 }) || (a.command.length && !a.command[0].trim())) return "Enter a JSON array of command arguments, or []."
+  if (!Array.isArray(accounts) || accounts.length > 32) return "Use at most 32 accounts."
+  var ids = new Set(), appIds = new Set()
+  for (var account of accounts) {
+    if (!account || typeof account !== "object" || Array.isArray(account)) return "Invalid account."
+    if (typeof account.id !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(account.id) || ids.has(account.id)) return "Account IDs must be unique."
+    ids.add(account.id)
+    if (!accountText(account.name, 120) || !account.name.trim()) return "Enter an account name."
+    if (!accountText(account.appId, 512) || !account.appId.trim()) return "Choose a window or enter its application ID."
+    var appId = account.appId.toLowerCase()
+    if (appIds.has(appId)) return "This application ID is already assigned to an account."
+    appIds.add(appId)
+    if (typeof account.enabled !== "boolean") return "Invalid account."
+    var error = launchError(account)
+    if (error) return error
   }
   return ""
 }
