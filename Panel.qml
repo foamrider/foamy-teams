@@ -6,6 +6,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "kit"
+import "kit/FoamyPrefs.js" as Prefs
 import "Model.js" as Model
 import "Preferences.js" as Preferences
 
@@ -20,6 +21,7 @@ Panel {
   // Saved values (including ones the shell has not reflected yet).
   readonly property var preferences: prefs.effectiveSettings
   readonly property var definitions: preference("accounts")
+  readonly property var storedAccounts: prefs.storedSettings.accounts ?? []
   readonly property string definitionsKey: JSON.stringify(definitions)
   readonly property string configurationError: Preferences.configurationError(preferences)
   // The stored account list fails the schema, so it reads as empty; it is
@@ -31,6 +33,19 @@ Panel {
   readonly property string launchError: TeamsService.launchError ? tr(TeamsService.launchError) : ""
   readonly property string launchingId: TeamsService.launchingId
   readonly property bool saving: prefs.busy
+  property var accountSaveBaseline: null
+  onStoredAccountsChanged: {
+    const baseline = accountSaveBaseline
+    if (baseline && !Prefs.equal(storedAccounts, baseline.stored)) {
+      // A host may reflect our pending reorder, then publish a newer edit before rollback.
+      baseline.stored = storedAccounts
+      if (!Prefs.equal(storedAccounts, baseline.effective)) {
+        baseline.superseded = true
+        if (baseline.failed)
+          prefs.dropPending("accounts")
+      }
+    }
+  }
 
   function preference(key) {
     return prefs.value(key)
@@ -105,7 +120,16 @@ Panel {
     fields: Preferences.fields
     // The queue reads a plain JSON copy itself (FoamyPrefs.plain).
     settings: root.settings
+    onFailed: function (key) {
+      if (key === "accounts" && root.accountSaveBaseline) {
+        root.accountSaveBaseline.failed = true
+        if (root.accountSaveBaseline.superseded)
+          dropPending("accounts")
+      }
+    }
     onSaved: function (key) {
+      if (key === "accounts")
+        root.accountSaveBaseline = null
       if (popup.bodyItem)
         popup.bodyItem.saved(key)
     }
@@ -114,7 +138,29 @@ Panel {
   // sequence wrapper (Array.isArray is false, also for nested lists); save a
   // plain copy.
   function savePreference(key, value) {
+    if (key === "accounts")
+      accountSaveBaseline = {
+        effective: definitions,
+        stored: storedAccounts
+      }
     return prefs.save(key, value !== null && typeof value === "object" ? JSON.parse(JSON.stringify(value)) : value)
+  }
+  function retryPreference() {
+    if (!prefs.canRetry)
+      return
+    if (prefs.lastFailed.key === "accounts") {
+      // A rolled-back save can restore a pending list that masks a newer host edit.
+      const changedElsewhere = accountSaveBaseline.superseded === true
+      if (changedElsewhere || !Prefs.equal(definitions, accountSaveBaseline.effective)) {
+        if (changedElsewhere)
+          prefs.dropPending("accounts")
+        prefs.lastFailed = null
+        accountSaveBaseline = null
+        prefs.error = "Settings changed elsewhere. Reopen the account editor."
+        return
+      }
+    }
+    prefs.retry()
   }
 
   // While any bar's launch runs, other launches are refused; the popup
@@ -237,7 +283,7 @@ Panel {
         onSaveRequested: function (key, value) {
           root.savePreference(key, value)
         }
-        onRetryRequested: prefs.retry()
+        onRetryRequested: root.retryPreference()
       }
     }
   }
