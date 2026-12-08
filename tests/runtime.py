@@ -595,7 +595,7 @@ ShellRoot {
       Plugin.TeamsService.launchError = ""
       Plugin.TeamsService.launchTimeout.interval = 200
       Plugin.TeamsService.launch("work", "teams-work", ["sleep", "30"], two)
-      expect(function() { return two.launchingId === "" && !Plugin.TeamsService.launcher.running }, 3000, "endLaunch stops a still-running launcher process",
+      expect(function() { return two.launchingId === "" && !Plugin.TeamsService.launcher.running }, 3000, "a timed-out launch stops its launcher process",
              function() { return JSON.stringify([two.launchingId, Plugin.TeamsService.launcher.running, two.launchError, shell.launchFailures]) })
     },
     function() {
